@@ -1,0 +1,57 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract project archive if present
+        run: |
+          for z in *.zip; do
+            if [ -f "$z" ]; then
+              unzip -q -o "$z"
+            fi
+          done
+
+      - name: Locate Android project directory
+        id: locate
+        run: |
+          if [ -f "FakayaaTunes/app/build.gradle.kts" ]; then
+            echo "dir=FakayaaTunes" >> "$GITHUB_OUTPUT"
+          elif [ -f "app/build.gradle.kts" ]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::لم يتم العثور على ملف FakayaaTunes.zip أو مجلد المشروع داخل المستودع"
+            exit 1
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Build Release APK
+        run: gradle assembleRelease --no-daemon
+        working-directory: ${{ steps.locate.outputs.dir }}
+
+      - name: Upload Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: FakayaaTunes-release-apk
+          path: ${{ steps.locate.outputs.dir }}/app/build/outputs/apk/release/app-release.apk
